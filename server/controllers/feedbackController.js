@@ -73,3 +73,21 @@ exports.getFeedbacks = async (req, res) => {
     res.status(500).send(err.message);
   }
 };
+
+exports.respondToFeedback = async (req, res) => {
+  try {
+    const { response, status } = req.body;
+    const feedbackId = req.params.feedbackid;
+
+    await sql.query`
+      UPDATE Feedback
+      SET response = ${response}, status = ${status}
+      WHERE feedback_id = ${feedbackId}
+    `;
+
+    res.json({ message: "Feedback updated successfully" });
+
+  } catch (err) {
+    res.status(500).send(err.message);
+  }
+};

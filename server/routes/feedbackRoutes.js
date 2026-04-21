@@ -6,5 +6,6 @@ router.post("/feedback", controller.createFeedback);
 router.get("/feedback/:id", controller.getFeedbackById);
 router.get("/feedback/email/:email", controller.getFeedbackByEmail);
 router.get("/feedback", controller.getFeedbacks);
+router.put("/feedback/:feedbackid/respond", controller.respondToFeedback);
 
 module.exports = router;
