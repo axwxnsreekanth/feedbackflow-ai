@@ -3,9 +3,9 @@ import axios from 'axios';
 import { 
   Box, Container, Grid, Paper, Typography, 
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, 
-  Chip, IconButton, Tooltip, Avatar, AppBar, Toolbar, CircularProgress,
-  FormControl, Select, MenuItem, Dialog, DialogTitle, DialogContent, 
-  DialogActions, TextField, Button, Divider
+  Chip, IconButton, Avatar, AppBar, Toolbar, CircularProgress,
+  Drawer, Button, Divider, TextField, Tabs, Tab,
+  FormControl, Select, MenuItem // Re-added for the Dropdown
 } from '@mui/material';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -15,9 +15,9 @@ import AutoAwesome from '@mui/icons-material/AutoAwesome';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
-import FilterListIcon from '@mui/icons-material/FilterList';
 import ReplyIcon from '@mui/icons-material/Reply';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import CloseIcon from '@mui/icons-material/Close';
 
 // Reusable Stat Card
 const StatCard = ({ title, value, icon, color, bg }) => (
@@ -36,20 +36,19 @@ export default function AdminDashboard() {
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   
-  // Filtering state (Default to Open)
-  const [filter, setFilter] = useState('OPEN');
+  // Filtering state
+  const [filter, setFilter] = useState('OPEN'); // Controlled by Tabs
+  const [categoryFilter, setCategoryFilter] = useState('All'); // Controlled by Dropdown
   
-  // Dialog (Modal) state for responding
+  // Drawer state for responding
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [adminResponse, setAdminResponse] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // 1. Fetch data on load
   const fetchFeedbacks = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/feedback'); // Adjust URL if needed
+      const response = await axios.get('http://localhost:8080/api/feedback');
       setComplaints(response.data);
-      console.log(data)
     } catch (error) {
       console.error("Error fetching data:", error);
     } finally {
@@ -61,37 +60,31 @@ export default function AdminDashboard() {
     fetchFeedbacks();
   }, []);
 
-  // 2. Handle Admin Response Submission
-// 2. Handle Admin Response Submission
   const handleRespond = async () => {
     if (!adminResponse.trim()) return;
     setIsSubmitting(true);
     
-    const ticketId = selectedTicket.feedback_id || selectedTicket.id; // Handles both MongoDB or SQL IDs
+    const ticketId = selectedTicket.feedback_id || selectedTicket.id;
 
     try {
       await axios.put(`http://localhost:8080/api/feedback/${ticketId}/respond`, {
         response: adminResponse,
         status: 'RESOLVED' 
       });
-
-      // Automatically reload the entire page upon success
       window.location.reload();
-
     } catch (error) {
       console.error("Error saving response:", error);
-      alert("Failed to save response. Check console for details.");
-      setIsSubmitting(false); // Stop the loading spinner if it fails
+      alert("Failed to save response.");
+      setIsSubmitting(false);
     } 
   };
 
-  // Dialog Controls
-  const handleOpenDialog = (ticket) => {
+  const handleOpenDrawer = (ticket) => {
     setSelectedTicket(ticket);
-    setAdminResponse(ticket.adminResponse || ''); // Pre-fill if they already responded
+    setAdminResponse(ticket.adminResponse || '');
   };
 
-  const handleCloseDialog = () => {
+  const handleCloseDrawer = () => {
     setSelectedTicket(null);
     setAdminResponse('');
   };
@@ -104,13 +97,15 @@ export default function AdminDashboard() {
     }
   };
 
-  // Filter Logic
+  const uniqueCategories = ['All', ...Array.from(new Set(complaints.map(c => c.category || 'Unsorted')))];
+
   const filteredComplaints = complaints.filter(ticket => {
-    if (filter === 'All') return true;
-    return ticket.status === filter;
+    const matchStatus = filter === 'All' || ticket.status === filter;
+    const ticketCategory = ticket.category || 'Unsorted';
+    const matchCategory = categoryFilter === 'All' || ticketCategory === categoryFilter;
+    return matchStatus && matchCategory;
   });
 
-  // Calculate stats dynamically
   const openCount = complaints.filter(c => c.status === 'OPEN').length;
   const resolvedCount = complaints.filter(c => c.status === 'RESOLVED' || c.status === 'Solved').length;
 
@@ -124,7 +119,7 @@ export default function AdminDashboard() {
 
   return (
     <Box sx={{ minHeight: '100vh', backgroundColor: '#f4f7f9' }}>
-      {/* Sleek Admin Header */}
+      {/* Header */}
       <AppBar position="static" elevation={0} sx={{ backgroundColor: '#fff', borderBottom: '1px solid rgba(209, 213, 219, 0.4)' }}>
         <Toolbar sx={{ justifyContent: 'space-between', px: { xs: 2, md: 5 } }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -142,7 +137,7 @@ export default function AdminDashboard() {
 
       <Container maxWidth="xl" sx={{ py: 5 }}>
         
-        {/* Dynamic Metric Cards */}
+        {/* Metric Cards */}
         <Grid container spacing={3} sx={{ mb: 5 }}>
           <Grid item xs={12} md={4}>
             <StatCard title="Open Tickets" value={openCount} icon={<SupportAgentIcon />} color="#c2410c" bg="#fff7ed" />
@@ -155,26 +150,50 @@ export default function AdminDashboard() {
           </Grid>
         </Grid>
 
-        {/* Table Controls Container */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, color: '#0f172a' }}>Ticket Queue</Typography>
-          
-          <FormControl size="small" sx={{ minWidth: 200, backgroundColor: '#fff', borderRadius: '12px' }}>
-            <Select
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              displayEmpty
-              sx={{ borderRadius: '12px', fontWeight: 'bold', '& fieldset': { borderColor: 'rgba(209, 213, 219, 0.5)' } }}
-              startAdornment={<FilterListIcon sx={{ color: '#94a3b8', mr: 1, ml: 1 }} />}
+        {/* MODERN FILTER CONTROLS (Tabs + Dropdown) */}
+        <Paper elevation={0} sx={{ p: 2, mb: 4, borderRadius: '20px', border: '1px solid rgba(209, 213, 219, 0.4)', backgroundColor: '#fff' }}>
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { md: 'center' }, gap: 3 }}>
+            
+            {/* 1. Status Tabs */}
+            <Tabs 
+              value={filter} 
+              onChange={(e, newValue) => setFilter(newValue)} 
+              textColor="primary" 
+              indicatorColor="primary"
+              sx={{ minHeight: 40, '& .MuiTab-root': { fontWeight: 700, textTransform: 'none', fontSize: '1rem', minHeight: 40 } }}
             >
-              <MenuItem value="OPEN">Show Open</MenuItem>
-              <MenuItem value="RESOLVED">Show Resolved</MenuItem>
-              <MenuItem value="All">Show All</MenuItem>
-            </Select>
-          </FormControl>
-        </Box>
+              <Tab label={`Open Queue (${openCount})`} value="OPEN" />
+              <Tab label="Resolved" value="RESOLVED" />
+              <Tab label="All Tickets" value="All" />
+            </Tabs>
 
-        {/* Beautiful Table */}
+            {/* 2. Category Dropdown */}
+            <FormControl size="small" sx={{ minWidth: 220, backgroundColor: '#f8fafc', borderRadius: '12px' }}>
+              <Select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                displayEmpty
+                sx={{ 
+                  borderRadius: '12px', 
+                  fontWeight: 'bold', 
+                  color: '#0f172a',
+                  '& fieldset': { borderColor: 'rgba(209, 213, 219, 0.5)' },
+                  '&:hover fieldset': { borderColor: '#23a6d5' }
+                }}
+                startAdornment={<AutoAwesome sx={{ color: '#94a3b8', mr: 1.5, ml: 1, fontSize: 20 }} />}
+              >
+                {uniqueCategories.map((cat) => (
+                  <MenuItem key={cat} value={cat} sx={{ fontWeight: 500 }}>
+                    {cat === 'All' ? 'All AI Categories' : cat}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            
+          </Box>
+        </Paper>
+
+        {/* Table Container */}
         <TableContainer component={Paper} elevation={0} sx={{ borderRadius: '24px', border: '1px solid rgba(209, 213, 219, 0.4)', boxShadow: '0 10px 40px -10px rgba(0,0,0,0.05)', overflow: 'hidden' }}>
           <Table>
             <TableHead sx={{ backgroundColor: '#f8fafc' }}>
@@ -192,16 +211,12 @@ export default function AdminDashboard() {
                 {filteredComplaints.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} align="center" sx={{ py: 6, color: '#94a3b8' }}>
-                      No {filter.toLowerCase()} tickets found.
+                      No tickets match the selected filters.
                     </TableCell>
                   </TableRow>
                 ) : (
                   filteredComplaints.map((row) => (
-                    <TableRow 
-                      key={row.feedback_id || row.id} 
-                      hover 
-                      sx={{ '&:hover': { backgroundColor: '#f1f5f9' }, transition: 'background-color 0.2s ease' }}
-                    >
+                    <TableRow key={row.feedback_id || row.id} hover sx={{ '&:hover': { backgroundColor: '#f1f5f9' }, transition: 'background-color 0.2s ease' }}>
                       <TableCell sx={{ fontWeight: 'bold', color: '#23a6d5' }}>{row.feedback_id || row.id}</TableCell>
                       <TableCell sx={{ fontWeight: 500, color: '#1e293b' }}>
                         {row.name}<br/>
@@ -218,8 +233,8 @@ export default function AdminDashboard() {
                           label={row.status} size="small"
                           sx={{ 
                             fontWeight: 'bold', borderRadius: '8px',
-                            backgroundColor: row.status === 'Open' ? '#fff7ed' : '#f0fdf4',
-                            color: row.status === 'OPEN' ? '#c2410c' : '#15803d'
+                            backgroundColor: row.status === 'Open' || row.status === 'OPEN' ? '#fff7ed' : '#f0fdf4',
+                            color: row.status === 'Open' || row.status === 'OPEN' ? '#c2410c' : '#15803d'
                           }} 
                         />
                       </TableCell>
@@ -227,16 +242,16 @@ export default function AdminDashboard() {
                         <Button 
                           variant="contained" 
                           size="small"
-                          onClick={() => handleOpenDialog(row)}
-                          endIcon={row.status === 'Open' ? <ReplyIcon /> : <CheckCircleIcon />}
+                          onClick={() => handleOpenDrawer(row)}
+                          endIcon={row.status === 'Open' || row.status === 'OPEN' ? <ReplyIcon /> : <CheckCircleIcon />}
                           sx={{ 
                             borderRadius: '10px', textTransform: 'none', fontWeight: 'bold', boxShadow: 'none',
-                            backgroundColor: row.status === 'Open' ? '#23a6d5' : '#e2e8f0',
-                            color: row.status === 'Open' ? '#fff' : '#64748b',
-                            '&:hover': { backgroundColor: row.status === 'OPEN' ? '#1c88b0' : '#cbd5e1', boxShadow: 'none' }
+                            backgroundColor: row.status === 'Open' || row.status === 'OPEN' ? '#23a6d5' : '#e2e8f0',
+                            color: row.status === 'Open' || row.status === 'OPEN' ? '#fff' : '#64748b',
+                            '&:hover': { backgroundColor: row.status === 'Open' || row.status === 'OPEN' ? '#1c88b0' : '#cbd5e1', boxShadow: 'none' }
                           }}
                         >
-                          {row.status === 'OPEN' ? 'Respond' : 'View'}
+                          {row.status === 'Open' || row.status === 'OPEN' ? 'Respond' : 'View'}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -248,80 +263,93 @@ export default function AdminDashboard() {
         </TableContainer>
       </Container>
 
-      {/* --- Response Modal (Dialog) --- */}
-     {/* --- Response Modal (Dialog) --- */}
-      <Dialog 
+      {/* --- Slide-Over Drawer --- */}
+      <Drawer 
+        anchor="right" 
         open={Boolean(selectedTicket)} 
-        onClose={handleCloseDialog}
-        maxWidth="md"
-        fullWidth
-        PaperProps={{ sx: { borderRadius: '24px', p: 1 } }}
+        onClose={handleCloseDrawer}
+        PaperProps={{ 
+          sx: { 
+            width: { xs: '100%', sm: 550 }, 
+            borderTopLeftRadius: { xs: 0, sm: 24 }, 
+            borderBottomLeftRadius: { xs: 0, sm: 24 },
+            p: 4,
+            boxShadow: '-10px 0 40px rgba(0,0,0,0.1)'
+          } 
+        }}
       >
         {selectedTicket && (
-          <>
-            <DialogTitle sx={{ pb: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Box>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: '#0f172a' }}>Ticket Details</Typography>
-                <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 'bold' }}>ID: {selectedTicket._id || selectedTicket.id}</Typography>
-              </Box>
-              <Chip 
-                label={selectedTicket.status} 
-                sx={{ 
-                  fontWeight: 'bold', 
-                  /* Fixed case sensitivity below */
-                  backgroundColor: selectedTicket.status?.toUpperCase() === 'OPEN' ? '#fff7ed' : '#f0fdf4',
-                  color: selectedTicket.status?.toUpperCase() === 'OPEN' ? '#c2410c' : '#15803d'
-                }} 
-              />
-            </DialogTitle>
+          <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             
-            <DialogContent>
-              <Box sx={{ backgroundColor: '#f8fafc', p: 3, borderRadius: '16px', mb: 4, border: '1px solid #e2e8f0' }}>
-                <Typography variant="subtitle2" sx={{ color: '#64748b', mb: 0.5 }}>Customer Name</Typography>
-                <Typography variant="body1" sx={{ fontWeight: 600, mb: 2, color: '#0f172a' }}>{selectedTicket.name} ({selectedTicket.email})</Typography>
-                
-                <Typography variant="subtitle2" sx={{ color: '#64748b', mb: 0.5 }}>Customer Message</Typography>
-                <Typography variant="body1" sx={{ color: '#334155', fontStyle: 'italic', borderLeft: '3px solid #cbd5e1', pl: 2 }}>
-                  "{selectedTicket.message}"
-                </Typography>
+            {/* Drawer Header */}
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
+              <Box>
+                <Typography variant="h5" sx={{ fontWeight: 800, color: '#0f172a', mb: 1 }}>Ticket Workspace</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 'bold' }}>ID: {selectedTicket._id || selectedTicket.id}</Typography>
+                  <Chip 
+                    label={selectedTicket.status} size="small"
+                    sx={{ 
+                      fontWeight: 'bold', fontSize: '0.7rem',
+                      backgroundColor: selectedTicket.status?.toUpperCase() === 'OPEN' ? '#fff7ed' : '#f0fdf4',
+                      color: selectedTicket.status?.toUpperCase() === 'OPEN' ? '#c2410c' : '#15803d'
+                    }} 
+                  />
+                </Box>
               </Box>
+              <IconButton onClick={handleCloseDrawer} sx={{ backgroundColor: '#f1f5f9', '&:hover': { backgroundColor: '#e2e8f0' } }}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Box>
+            
+            {/* Customer Details Box */}
+            <Box sx={{ backgroundColor: '#f8fafc', p: 3, borderRadius: '16px', mb: 4, border: '1px solid #e2e8f0' }}>
+              <Typography variant="subtitle2" sx={{ color: '#64748b', mb: 0.5, textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700 }}>Customer Info</Typography>
+              <Typography variant="body1" sx={{ fontWeight: 600, mb: 3, color: '#0f172a' }}>{selectedTicket.name} <br/><span style={{fontWeight: 400, color: '#64748b'}}>{selectedTicket.email}</span></Typography>
+              
+              <Typography variant="subtitle2" sx={{ color: '#64748b', mb: 1, textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700 }}>Original Message</Typography>
+              <Typography variant="body1" sx={{ color: '#334155', fontStyle: 'italic', borderLeft: '3px solid #cbd5e1', pl: 2, py: 0.5 }}>
+                "{selectedTicket.message}"
+              </Typography>
+            </Box>
 
-              <Divider sx={{ mb: 3 }} />
+            <Divider sx={{ mb: 4 }} />
 
+            {/* Response Area */}
+            <Box sx={{ flexGrow: 1 }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2, color: '#0f172a' }}>
                 {selectedTicket.status?.toUpperCase() === 'RESOLVED' ? "Your Previous Response" : "Draft Your Response"}
               </Typography>
               
               <TextField
                 multiline
-                rows={5}
+                rows={8}
                 fullWidth
                 variant="outlined"
                 placeholder="Type your official response to the customer here..."
                 value={adminResponse}
                 onChange={(e) => setAdminResponse(e.target.value)}
-                /* Fixed case sensitivity below */
                 disabled={selectedTicket.status?.toUpperCase() === 'RESOLVED'} 
                 sx={{ 
                   '& .MuiOutlinedInput-root': { borderRadius: '16px' },
                   backgroundColor: selectedTicket.status?.toUpperCase() === 'RESOLVED' ? '#f1f5f9' : '#fff'
                 }}
               />
-            </DialogContent>
-            
-            <DialogActions sx={{ px: 3, pb: 3 }}>
-              <Button onClick={handleCloseDialog} sx={{ color: '#64748b', fontWeight: 'bold', textTransform: 'none' }}>
-                Cancel
+            </Box>
+
+            {/* Drawer Footer Actions */}
+            <Box sx={{ pt: 3, mt: 'auto', display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
+              <Button onClick={handleCloseDrawer} variant="outlined" sx={{ borderRadius: '12px', fontWeight: 'bold', textTransform: 'none', borderColor: '#cbd5e1', color: '#64748b' }}>
+                Close
               </Button>
               
-              {/* THE FIX: Standardizing the string check to uppercase */}
               {selectedTicket.status?.toUpperCase() === 'OPEN' && (
                 <Button 
                   onClick={handleRespond} 
                   variant="contained" 
                   disabled={isSubmitting || !adminResponse.trim()}
                   sx={{ 
-                    borderRadius: '12px', px: 4, py: 1, fontWeight: 'bold', textTransform: 'none',
+                    borderRadius: '12px', px: 4, py: 1.5, fontWeight: 'bold', textTransform: 'none',
                     background: 'linear-gradient(45deg, #23a6d5 30%, #23d5ab 90%)',
                     boxShadow: '0 4px 15px rgba(35, 166, 213, 0.3)'
                   }}
@@ -329,10 +357,11 @@ export default function AdminDashboard() {
                   {isSubmitting ? <CircularProgress size={24} color="inherit" /> : 'Send & Resolve Ticket'}
                 </Button>
               )}
-            </DialogActions>
-          </>
+            </Box>
+
+          </Box>
         )}
-      </Dialog>
+      </Drawer>
 
     </Box>
   );
