@@ -208,14 +208,14 @@ export default function CustomerHome() {
                               <CardContent sx={{ pb: '16px !important' }}>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
                                   <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b' }}>
-                                    ID: {ticket._id || ticket.feedback_id || 'N/A'}
+                                    ID: {ticket.feedback_id || ticket.feedback_id || 'N/A'}
                                   </Typography>
                                   {/* You can map your DB status to colors here */}
                                   <Chip 
                                     label={ticket.status || 'Pending'} 
                                     size="small" 
                                     sx={{ fontWeight: 'bold', fontSize: '0.7rem' }}
-                                    color={ticket.status === 'Resolved' ? 'success' : ticket.status === 'Reviewed' ? 'info' : 'warning'} 
+                                    color={ticket.status === 'RESOLVED' ? 'success' : ticket.status === 'Reviewed' ? 'info' : 'warning'} 
                                   />
                                 </Box>
                                 <Typography variant="body2" sx={{ color: '#1e293b', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>

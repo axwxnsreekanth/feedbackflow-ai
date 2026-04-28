@@ -37,7 +37,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   
   // Filtering state (Default to Open)
-  const [filter, setFilter] = useState('Open');
+  const [filter, setFilter] = useState('OPEN');
   
   // Dialog (Modal) state for responding
   const [selectedTicket, setSelectedTicket] = useState(null);
@@ -62,33 +62,27 @@ export default function AdminDashboard() {
   }, []);
 
   // 2. Handle Admin Response Submission
+// 2. Handle Admin Response Submission
   const handleRespond = async () => {
     if (!adminResponse.trim()) return;
     setIsSubmitting(true);
     
-    const ticketId = selectedTicket._id || selectedTicket.id; // Handles both MongoDB or SQL IDs
+    const ticketId = selectedTicket.feedback_id || selectedTicket.id; // Handles both MongoDB or SQL IDs
 
     try {
-      // 👇 Adjust this endpoint URL & payload to match exactly what your backend expects
-      await axios.put(`http://localhost:8080/api/feedback/${ticketId}`, {
-        adminResponse: adminResponse,
-        status: 'Resolved' // Automatically mark as resolved when responding
+      await axios.put(`http://localhost:8080/api/feedback/${ticketId}/respond`, {
+        response: adminResponse,
+        status: 'RESOLVED' 
       });
 
-      // Update local state so UI updates instantly without reloading
-      setComplaints(prev => prev.map(c => 
-        (c._id === ticketId || c.id === ticketId) 
-          ? { ...c, adminResponse: adminResponse, status: 'Resolved' } 
-          : c
-      ));
-      
-      handleCloseDialog();
+      // Automatically reload the entire page upon success
+      window.location.reload();
+
     } catch (error) {
       console.error("Error saving response:", error);
       alert("Failed to save response. Check console for details.");
-    } finally {
-      setIsSubmitting(false);
-    }
+      setIsSubmitting(false); // Stop the loading spinner if it fails
+    } 
   };
 
   // Dialog Controls
@@ -173,8 +167,8 @@ export default function AdminDashboard() {
               sx={{ borderRadius: '12px', fontWeight: 'bold', '& fieldset': { borderColor: 'rgba(209, 213, 219, 0.5)' } }}
               startAdornment={<FilterListIcon sx={{ color: '#94a3b8', mr: 1, ml: 1 }} />}
             >
-              <MenuItem value="Open">Show Open</MenuItem>
-              <MenuItem value="Resolved">Show Resolved</MenuItem>
+              <MenuItem value="OPEN">Show Open</MenuItem>
+              <MenuItem value="RESOLVED">Show Resolved</MenuItem>
               <MenuItem value="All">Show All</MenuItem>
             </Select>
           </FormControl>
@@ -204,11 +198,11 @@ export default function AdminDashboard() {
                 ) : (
                   filteredComplaints.map((row) => (
                     <TableRow 
-                      key={row._id || row.id} 
+                      key={row.feedback_id || row.id} 
                       hover 
                       sx={{ '&:hover': { backgroundColor: '#f1f5f9' }, transition: 'background-color 0.2s ease' }}
                     >
-                      <TableCell sx={{ fontWeight: 'bold', color: '#23a6d5' }}>{row._id || row.id}</TableCell>
+                      <TableCell sx={{ fontWeight: 'bold', color: '#23a6d5' }}>{row.feedback_id || row.id}</TableCell>
                       <TableCell sx={{ fontWeight: 500, color: '#1e293b' }}>
                         {row.name}<br/>
                         <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>{row.email}</span>
@@ -225,7 +219,7 @@ export default function AdminDashboard() {
                           sx={{ 
                             fontWeight: 'bold', borderRadius: '8px',
                             backgroundColor: row.status === 'Open' ? '#fff7ed' : '#f0fdf4',
-                            color: row.status === 'Open' ? '#c2410c' : '#15803d'
+                            color: row.status === 'OPEN' ? '#c2410c' : '#15803d'
                           }} 
                         />
                       </TableCell>
@@ -239,10 +233,10 @@ export default function AdminDashboard() {
                             borderRadius: '10px', textTransform: 'none', fontWeight: 'bold', boxShadow: 'none',
                             backgroundColor: row.status === 'Open' ? '#23a6d5' : '#e2e8f0',
                             color: row.status === 'Open' ? '#fff' : '#64748b',
-                            '&:hover': { backgroundColor: row.status === 'Open' ? '#1c88b0' : '#cbd5e1', boxShadow: 'none' }
+                            '&:hover': { backgroundColor: row.status === 'OPEN' ? '#1c88b0' : '#cbd5e1', boxShadow: 'none' }
                           }}
                         >
-                          {row.status === 'Open' ? 'Respond' : 'View'}
+                          {row.status === 'OPEN' ? 'Respond' : 'View'}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -255,6 +249,7 @@ export default function AdminDashboard() {
       </Container>
 
       {/* --- Response Modal (Dialog) --- */}
+     {/* --- Response Modal (Dialog) --- */}
       <Dialog 
         open={Boolean(selectedTicket)} 
         onClose={handleCloseDialog}
@@ -273,8 +268,9 @@ export default function AdminDashboard() {
                 label={selectedTicket.status} 
                 sx={{ 
                   fontWeight: 'bold', 
-                  backgroundColor: selectedTicket.status === 'Open' ? '#fff7ed' : '#f0fdf4',
-                  color: selectedTicket.status === 'Open' ? '#c2410c' : '#15803d'
+                  /* Fixed case sensitivity below */
+                  backgroundColor: selectedTicket.status?.toUpperCase() === 'OPEN' ? '#fff7ed' : '#f0fdf4',
+                  color: selectedTicket.status?.toUpperCase() === 'OPEN' ? '#c2410c' : '#15803d'
                 }} 
               />
             </DialogTitle>
@@ -293,7 +289,7 @@ export default function AdminDashboard() {
               <Divider sx={{ mb: 3 }} />
 
               <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2, color: '#0f172a' }}>
-                {selectedTicket.status === 'Resolved' ? "Your Previous Response" : "Draft Your Response"}
+                {selectedTicket.status?.toUpperCase() === 'RESOLVED' ? "Your Previous Response" : "Draft Your Response"}
               </Typography>
               
               <TextField
@@ -304,10 +300,11 @@ export default function AdminDashboard() {
                 placeholder="Type your official response to the customer here..."
                 value={adminResponse}
                 onChange={(e) => setAdminResponse(e.target.value)}
-                disabled={selectedTicket.status === 'Resolved'} // Lock if already solved
+                /* Fixed case sensitivity below */
+                disabled={selectedTicket.status?.toUpperCase() === 'RESOLVED'} 
                 sx={{ 
                   '& .MuiOutlinedInput-root': { borderRadius: '16px' },
-                  backgroundColor: selectedTicket.status === 'Resolved' ? '#f1f5f9' : '#fff'
+                  backgroundColor: selectedTicket.status?.toUpperCase() === 'RESOLVED' ? '#f1f5f9' : '#fff'
                 }}
               />
             </DialogContent>
@@ -316,7 +313,9 @@ export default function AdminDashboard() {
               <Button onClick={handleCloseDialog} sx={{ color: '#64748b', fontWeight: 'bold', textTransform: 'none' }}>
                 Cancel
               </Button>
-              {selectedTicket.status === 'Open' && (
+              
+              {/* THE FIX: Standardizing the string check to uppercase */}
+              {selectedTicket.status?.toUpperCase() === 'OPEN' && (
                 <Button 
                   onClick={handleRespond} 
                   variant="contained" 

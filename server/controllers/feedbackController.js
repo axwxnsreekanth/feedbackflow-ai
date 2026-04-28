@@ -1,4 +1,5 @@
 const { sql } = require("../src/config/db");
+const { classifyText } = require("../src/config/aiService")
 
 // Generate ID
 const generateId = () => "FB" + Math.floor(100000 + Math.random() * 900000);
@@ -10,15 +11,19 @@ exports.createFeedback = async (req, res) => {
 
     const feedbackId = generateId();
 
+    // 🤖 call AI service
+    const category = await classifyText(message);
+
     await sql.query`
       INSERT INTO Feedback (feedback_id, name, email, message, category)
-      VALUES (${feedbackId}, ${name}, ${email}, ${message}, 'UNCLASSIFIED')
+      VALUES (${feedbackId}, ${name}, ${email}, ${message}, ${category})
     `;
 
     res.json({
       id: feedbackId,
       message: "Feedback submitted successfully",
     });
+
   } catch (err) {
     res.status(500).send(err.message);
   }
